@@ -1,0 +1,36 @@
+# Salvar em .github/workflows/aws-oidc.yml no repositorio
+name: AWS OIDC lab
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-1
+  ROLE_ARN: arn:aws:iam::128100979896:role/pipelinegith
+
+permissions:
+  id-token: write   # necessario para solicitar o JWT
+  contents: read
+
+jobs:
+  oidc-test:
+    runs-on: ubuntu-latest
+    steps:
+      # Passo temporario de diagnostico: mostra o sub real do token.
+      # Remover depois que a role for assumida com sucesso.
+      - name: Show OIDC claims (debug)
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          python3 -c 'import sys,json,base64; p=sys.argv[1].split(".")[1]; p+="="*(-len(p)%4); c=json.loads(base64.urlsafe_b64decode(p)); print({k:c.get(k) for k in ("sub","aud","iss","repository","ref")})' "$TOKEN"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          role-session-name: github-oidc-lab
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Validate identity
+        run: aws sts get-caller-identity
